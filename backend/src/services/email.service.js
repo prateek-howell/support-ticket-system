@@ -1,36 +1,3 @@
-
-import nodemailer from "nodemailer";
-
-let transporter = null;
-
-const getTransporter = () => {
-  if (!transporter) {
-    const host = process.env.EMAIL_HOST || "smtp.gmail.com";
-    const port = Number(process.env.EMAIL_PORT || 587);
-    const user = process.env.EMAIL_USER;
-    const pass = process.env.EMAIL_APP_PASSWORD;
-
-    if (!user || !pass) {
-      throw new Error(
-        "Email credentials missing. Check EMAIL_USER and EMAIL_APP_PASSWORD in .env."
-      );
-    }
-
-    const secure =
-      String(process.env.EMAIL_SECURE).toLowerCase() === "true" ||
-      port === 465;
-
-    transporter = nodemailer.createTransport({
-      host,
-      port,
-      secure,
-      auth: { user, pass },
-    });
-  }
-
-  return transporter;
-};
-
 // Prevent user/database content from injecting HTML.
 const escapeHtml = (value = "") =>
   String(value)
@@ -270,6 +237,7 @@ const buildPlainTextEmail = ({
 };
 
 // Send professional email notification.
+
 export const sendEmail = async ({
   to,
   subject,
@@ -283,22 +251,35 @@ export const sendEmail = async ({
       throw new Error("Original database recipient is missing.");
     }
 
+    const apiKey = process.env.BREVO_API_KEY;
+
+    if (!apiKey) {
+      throw new Error("BREVO_API_KEY is missing from environment variables.");
+    }
+
     const testMode =
       String(process.env.EMAIL_TEST_MODE).toLowerCase() === "true";
 
     const testRecipient = process.env.EMAIL_TEST_RECIPIENT;
 
     if (testMode && !testRecipient) {
-      throw new Error("EMAIL_TEST_RECIPIENT is missing from the .env file.");
+      throw new Error("EMAIL_TEST_RECIPIENT is missing from environment variables.");
     }
 
     const actualRecipient = testMode ? testRecipient : to;
 
-    const configuredFrom =
-      process.env.EMAIL_FROM || process.env.EMAIL_USER;
+    // Brevo requires a verified sender email address.
+    const fromAddress =
+      process.env.EMAIL_FROM_ADDRESS ||
+      process.env.EMAIL_FROM ||
+      process.env.EMAIL_USER;
 
-    const emailMatch = configuredFrom.match(/<([^>]+)>/);
-    const fromAddress = emailMatch ? emailMatch[1] : configuredFrom;
+    if (!fromAddress) {
+      throw new Error("EMAIL_FROM_ADDRESS is missing.");
+    }
+
+    const emailMatch = fromAddress.match(/<([^>]+)>/);
+    const senderEmail = emailMatch ? emailMatch[1] : fromAddress;
 
     const fromName =
       process.env.EMAIL_FROM_NAME || "Howell Support Desk";
@@ -315,30 +296,56 @@ export const sendEmail = async ({
       originalRecipient: to,
     };
 
-    const mailOptions = {
-      from: `"${fromName}" <${fromAddress}>`,
-      to,
-      subject,
-      text: buildPlainTextEmail(templateData),
-      html: buildHtmlEmail(templateData),
+    const htmlContent = buildHtmlEmail(templateData);
+    const textContent = buildPlainTextEmail(templateData);
 
-      // Preserve the existing test-mode delivery behaviour.
-      envelope: {
-        from: fromAddress,
-        to: [actualRecipient],
+    const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: {
+        "accept": "application/json",
+        "api-key": apiKey,
+        "content-type": "application/json",
       },
-    };
+      body: JSON.stringify({
+        sender: {
+          name: fromName,
+          email: senderEmail,
+        },
+        to: [
+          {
+            email: actualRecipient,
+            name: recipientName || "User",
+          },
+        ],
+        subject: subject || "Support Desk Notification",
+        htmlContent,
+        textContent,
+      }),
+      signal: AbortSignal.timeout(15000),
+    });
 
-    const info = await getTransporter().sendMail(mailOptions);
+    const responseData = await response.json().catch(() => ({}));
 
-    console.log("Email sent successfully:", {
+    if (!response.ok) {
+      throw new Error(
+        `Brevo API error (${response.status}): ${
+          responseData.message || JSON.stringify(responseData)
+        }`
+      );
+    }
+
+    console.log("Email accepted by Brevo:", {
       originalRecipient: to,
       actualRecipient,
       testMode,
-      messageId: info.messageId,
+      messageId: responseData.messageId,
     });
 
-    return info;
+    return {
+      messageId: responseData.messageId,
+      provider: "brevo",
+      accepted: true,
+    };
   } catch (error) {
     console.error("Email sending failed:", error.message);
     throw error;

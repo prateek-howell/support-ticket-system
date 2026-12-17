@@ -78,13 +78,24 @@ export const createNotification = async (
           }
         : null;
 
-      await sendEmail({
+      void sendEmail({
         to: recipient.email,
         subject: title,
         message,
         recipientName,
         ticket,
-      });
+      })
+        .then(() => {
+          console.log(
+            `Email notification accepted by Brevo: ${eventType} to ${recipient.email}`
+          );
+        })
+        .catch((emailError) => {
+          console.error(
+            `Email notification failed for ${eventType}:`,
+            emailError.message
+          );
+        });
 
       console.log(
         `Email notification sent: ${eventType} to ${recipient.email}`
