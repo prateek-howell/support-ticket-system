@@ -1,8 +1,51 @@
 
 import pool from "../config/db.js";
 import bcrypt from "bcrypt";
+import { sendEmail } from "../services/email.service.js";
 
 const SALT_ROUNDS = 12;
+
+// Ensure only one user can have the System Administrator role.
+const checkSystemAdminLimit = async (
+  client,
+  roleId,
+  excludeUserId = null
+) => {
+  const roleResult = await client.query(
+    `
+    SELECT id
+    FROM roles
+    WHERE id = $1
+      AND (
+        LOWER(code) = 'system_admin'
+        OR LOWER(name) = 'system administrator'
+      )
+    `,
+    [roleId]
+  );
+
+  // This is not the System Administrator role.
+  if (roleResult.rows.length === 0) {
+    return true;
+  }
+
+  // Serialize administrator assignments to prevent simultaneous requests.
+  await client.query(
+    "SELECT pg_advisory_xact_lock(74125, 1)"
+  );
+
+  const existingAdmin = await client.query(
+    `
+    SELECT COUNT(DISTINCT user_id)::int AS total
+    FROM user_roles
+    WHERE role_id = $1
+      AND ($2::int IS NULL OR user_id <> $2)
+    `,
+    [roleId, excludeUserId]
+  );
+
+  return existingAdmin.rows[0].total === 0;
+};
 
 // GET ALL USERS
 export const getUsers = async (req, res) => {
@@ -203,6 +246,21 @@ export const createUser = async (req, res) => {
 
     await client.query("BEGIN");
 
+    const adminRoleAllowed = await checkSystemAdminLimit(
+      client,
+      role_id
+    );
+
+    if (!adminRoleAllowed) {
+      await client.query("ROLLBACK");
+
+      return res.status(409).json({
+        success: false,
+        message:
+          "A System Administrator already exists. Only one System Administrator is allowed.",
+      });
+    }
+
     const userResult = await client.query(
       `
       INSERT INTO users (
@@ -246,7 +304,30 @@ export const createUser = async (req, res) => {
 
     await client.query("COMMIT");
 
-    res.status(201).json({
+    // Send account creation email after successful database commit.
+    try {
+      await sendEmail({
+        to: user.email,
+        recipientName: `${user.first_name} ${user.last_name || ""}`.trim(),
+        subject: "Your Howell Support Desk Account Has Been Created",
+        message:
+          `Your Howell Support Desk account has been created successfully.\n\n` +
+          `Your login details are:\n\n` +
+          `Username: ${user.username}\n` +
+          `Email: ${user.email}\n` +
+          `Password: ${password}\n\n` +
+          `Please log in using these credentials and change your password as soon as possible.\n\n` +
+          `You can access the Howell Support Desk here:\n` +
+          `${process.env.FRONTEND_URL}`,
+      });
+    } catch (emailError) {
+      console.error(
+        "Account creation email failed:",
+        emailError.message
+      );
+    }
+
+    return res.status(201).json({
       success: true,
       message: "User created successfully.",
       data: user,
@@ -313,6 +394,22 @@ export const updateUser = async (req, res) => {
     }
 
     await client.query("BEGIN");
+
+    const adminRoleAllowed = await checkSystemAdminLimit(
+      client,
+      role_id,
+      id
+    );
+
+    if (!adminRoleAllowed) {
+      await client.query("ROLLBACK");
+
+      return res.status(409).json({
+        success: false,
+        message:
+          "Another System Administrator already exists. Only one System Administrator is allowed.",
+      });
+    }
 
     const values = [
       username.trim(),
@@ -443,6 +540,9 @@ export const updateUserStatus = async (req, res) => {
       SELECT
         u.id,
         u.username,
+        u.first_name,
+        u.last_name,
+        u.email,
         u.is_active,
         EXISTS (
           SELECT 1
@@ -492,13 +592,36 @@ export const updateUserStatus = async (req, res) => {
       [is_active, id]
     );
 
-    await client.query("COMMIT");
+   await client.query("COMMIT");
 
-    return res.status(200).json({
-      success: true,
-      message: "User status updated successfully.",
-      data: result.rows[0],
-    });
+  // Send email only when an active account is deactivated.
+  if (is_active === false && user.is_active === true) {
+    try {
+      await sendEmail({
+        to: user.email,
+        recipientName:
+          `${user.first_name} ${user.last_name || ""}`.trim(),
+        subject: "Your Howell Support Desk Account Has Been Deactivated",
+        message:
+          `Your Howell Support Desk account has been deactivated by the system administrator.\n\n` +
+          `Username: ${user.username}\n` +
+          `Email: ${user.email}\n\n` +
+          `You will no longer be able to log in or access the Support Desk.\n\n` +
+          `If you believe this deactivation was made in error, please contact your system administrator.`,
+      });
+    } catch (emailError) {
+      console.error(
+        "Account deactivation email failed:",
+        emailError.message
+      );
+    }
+  }
+
+  return res.status(200).json({
+    success: true,
+    message: "User status updated successfully.",
+    data: result.rows[0],
+  });
   } catch (error) {
     await client.query("ROLLBACK");
 
