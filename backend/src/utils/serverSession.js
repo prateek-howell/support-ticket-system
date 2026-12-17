@@ -1,0 +1,1 @@
+export const SERVER_STARTED_AT = Date.now();

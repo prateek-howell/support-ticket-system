@@ -1,0 +1,36 @@
+
+# Dependencies
+node_modules/
+
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+
+# Build outputs
+dist/
+build/
+.output/
+.vercel/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# Temporary files
+.temp/
+.tmp/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor files
+.vscode/*
+!.vscode/extensions.json
+
+# Test outputs
+coverage/
+playwright-report/
+test-results/
