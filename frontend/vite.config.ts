@@ -3,7 +3,7 @@ import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 // When BACKEND_URL is set at build time (e.g. on Vercel), forward /api/v1/* to the
 // backend so the API is same-origin: the login cookie stays first-party, which
 // browsers that block third-party cookies (Safari) require.
-const backendUrl = process.env["BACKEND_URL"]?.replace(/\/+$/, "");
+const backendUrl = process.env["https://support-ticket-system.vercel.app"]?.replace(/\/+$/, "");
 
 if (process.env["VERCEL"] && !backendUrl) {
   throw new Error(
