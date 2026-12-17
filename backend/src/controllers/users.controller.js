@@ -336,6 +336,14 @@ export const createUser = async (req, res) => {
     await client.query("ROLLBACK");
     console.error("Create user error:", error);
 
+    if (error.message?.includes("Only one System Administrator")) {
+      return res.status(409).json({
+        success: false,
+        message:
+          "A System Administrator already exists. Only one System Administrator is allowed.",
+      });
+    }
+
     if (error.code === "23505") {
       return res.status(409).json({
         success: false,
@@ -492,6 +500,14 @@ export const updateUser = async (req, res) => {
   } catch (error) {
     await client.query("ROLLBACK");
     console.error("Update user error:", error);
+
+    if (error.message?.includes("Only one System Administrator")) {
+      return res.status(409).json({
+        success: false,
+        message:
+          "Another System Administrator already exists. Only one System Administrator is allowed.",
+      });
+    }
 
     if (error.code === "23505") {
       return res.status(409).json({
