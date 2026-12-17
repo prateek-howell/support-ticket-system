@@ -179,6 +179,11 @@ export const createUser = async (req, res) => {
       role_id,
     } = req.body;
 
+    console.log("CREATE USER ROLE DEBUG:", {
+      receivedRoleId: role_id,
+      receivedDesignation: designation,
+    });
+
     if (!username || !first_name || !email || !password || !role_id) {
       return res.status(400).json({
         success: false,
@@ -293,6 +298,12 @@ export const updateUser = async (req, res) => {
       designation,
       role_id,
     } = req.body;
+
+    console.log("UPDATE USER ROLE DEBUG:", {
+      userId: id,
+      receivedRoleId: role_id,
+      receivedDesignation: designation,
+    });
 
     if (!username || !first_name || !email || !role_id) {
       return res.status(400).json({
