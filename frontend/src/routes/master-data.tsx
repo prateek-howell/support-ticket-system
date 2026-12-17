@@ -18,9 +18,9 @@ export const Route = createFileRoute("/master-data")({
 
 const roleIdMap: Record<UserRole, number> = {
   Employee: 1,
-  Manager: 2,
-  "System Administrator": 3,
-  "Support Agent": 4,
+  Manager: 3,
+  "System Administrator": 4,
+  "Support Agent": 2,
 };
 
 const tabs = ["Departments", "Teams", "Request Types", "User Management"];
