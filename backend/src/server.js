@@ -19,7 +19,7 @@ import { startSlaMonitor } from "./services/slaMonitor.service.js";
 dotenv.config();
 
 const app = express();
-const PORT = process.env.PORT || 5000;
+const PORT = process.env.PORT || 5001;
 
 // ------------------------------------------------------------
 // MIDDLEWARE
