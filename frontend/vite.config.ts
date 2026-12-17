@@ -8,7 +8,7 @@ const backendUrl = process.env["BACKEND_URL"]?.replace(/\/+$/, "");
 if (process.env["VERCEL"] && !backendUrl) {
   throw new Error(
     "Set the BACKEND_URL environment variable in Vercel to the backend's URL " +
-      "(e.g. https://your-backend.vercel.app) so /api/v1 requests can be forwarded.",
+      "(e.g. https://support-ticket-system.vercel.app) so /api/v1 requests can be forwarded.",
   );
 }
 
